@@ -260,39 +260,79 @@ export class MockDataService {
   // ===== Employee mutations =====
 
   addEmployee(employee: Omit<Employee, 'id'>) {
+    // optimistic
     const tempId = `tmp-${Date.now()}`;
     this._employees.update(list => [...list, { ...employee, id: tempId } as Employee]);
-    void firstValueFrom(
+
+    return firstValueFrom(
       this.http.post<Employee>(`${this.apiBase}/api/employees`, employee, this.withCreds).pipe(
-        catchError(() => of(null))
+        catchError((err) => {
+          // revert optimistic UI
+          this._employees.update(list => list.filter(e => e.id !== tempId));
+          throw err;
+        })
       )
-    ).then(() => this.refreshEmployees());
+    ).then((created) => {
+      void this.refreshEmployees();
+      return created;
+    });
   }
 
   updateEmployee(id: string, patch: Partial<Employee>) {
     const current = this._employees().find(e => e.id === id);
-    if (!current) return;
-    const merged = { ...current, ...patch, id };
+    if (!current) return Promise.resolve(null);
+
+    // IMPORTANT: send only fields that exist on the form patch.
+    // This prevents overwriting optional fields with null/undefined.
+    const merged = { ...current, ...patch, id } as Employee;
+
     this._employees.update(list => list.map(e => (e.id === id ? merged : e)));
-    // Reflect changes on the current user if they edited their own profile
     if (this._currentUser()?.id === id) {
       this._currentUser.set(merged);
     }
-    void firstValueFrom(
-      this.http.put<Employee>(`${this.apiBase}/api/employees/${id}`, merged, this.withCreds).pipe(
-        catchError(() => of(null))
+
+    const payload: Partial<Employee> = {
+      firstName: patch.firstName ?? merged.firstName,
+      lastName: patch.lastName ?? merged.lastName,
+      email: patch.email ?? merged.email,
+      position: patch.position ?? merged.position,
+      department: patch.department ?? merged.department,
+      hireDate: patch.hireDate ?? merged.hireDate,
+      terminationDate: patch.terminationDate ?? undefined,
+      status: patch.status ?? merged.status,
+      salary: patch.salary ?? merged.salary,
+      photoUrl: patch.photoUrl ?? undefined,
+      role: patch.role ?? merged.role,
+    };
+
+    return firstValueFrom(
+      this.http.put<Employee>(`${this.apiBase}/api/employees/${id}`, payload, this.withCreds).pipe(
+        catchError((err) => {
+          // refresh from source of truth
+          void this.refreshEmployees();
+          throw err;
+        })
       )
-    ).then(() => this.refreshEmployees());
+    ).then((updated) => {
+      void this.refreshEmployees();
+      return updated;
+    });
   }
 
   deleteEmployee(id: string) {
     this._employees.update(list => list.filter(e => e.id !== id));
-    void firstValueFrom(
+    return firstValueFrom(
       this.http.delete(`${this.apiBase}/api/employees/${id}`, this.withCreds).pipe(
-        catchError(() => of(null))
+        catchError((err) => {
+          void this.refreshEmployees();
+          throw err;
+        })
       )
-    ).then(() => this.refreshEmployees());
+    ).then(() => {
+      void this.refreshEmployees();
+    });
   }
+
 
   // ===== Leave mutations =====
 

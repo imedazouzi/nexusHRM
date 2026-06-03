@@ -40,6 +40,7 @@ import { EmployeeCreateDialog } from './employee-create-dialog';
             Add Employee
           </button>
         }
+
       </div>
 
       <!-- Filters -->
@@ -104,7 +105,7 @@ import { EmployeeCreateDialog } from './employee-create-dialog';
             <th mat-header-cell *matHeaderCellDef class="px-6 py-4 text-xs font-semibold text-zinc-500 bg-zinc-50 border-b border-zinc-200"></th>
             <td mat-cell *matCellDef="let emp" class="px-6 py-4 text-right border-b border-zinc-100" (click)="$event.stopPropagation()">
               <div class="flex items-center justify-end gap-1">
-                @if (isAdmin()) {
+                @if (canManageEmployee(emp.id)) {
                   <button mat-icon-button (click)="editEmployee(emp)" class="text-zinc-400 hover:text-zinc-900">
                     <mat-icon class="!text-[18px]">edit</mat-icon>
                   </button>
@@ -112,6 +113,7 @@ import { EmployeeCreateDialog } from './employee-create-dialog';
                     <mat-icon class="!text-[18px]">delete</mat-icon>
                   </button>
                 }
+
                 <button mat-icon-button (click)="openEmployeeDetail(emp)" class="text-zinc-400 hover:text-zinc-900">
                   <mat-icon class="!text-[18px]">chevron_right</mat-icon>
                 </button>
@@ -132,7 +134,9 @@ export class EmployeeList {
   private dataService = inject(MockDataService);
   private dialog = inject(MatDialog);
 
+  canManageEmployee = (id: string) => this.dataService.canManageEmployee(id);
   isAdmin = computed(() => this.dataService.isAdmin());
+
   searchQuery = signal('');
   selectedDept = signal('all');
   selectedStatus = signal('all');
@@ -179,6 +183,7 @@ export class EmployeeList {
   }
 
   editEmployee(emp: Employee) {
+    if (!this.dataService.canManageEmployee(emp.id)) return;
     this.dialog.open(EmployeeCreateDialog, {
       data: emp,
       width: '100%',
@@ -187,8 +192,10 @@ export class EmployeeList {
   }
 
   deleteEmployee(id: string) {
+    if (!this.dataService.canManageEmployee(id)) return;
     if (confirm('Are you sure you want to delete this employee?')) {
       this.dataService.deleteEmployee(id);
     }
   }
+
 }

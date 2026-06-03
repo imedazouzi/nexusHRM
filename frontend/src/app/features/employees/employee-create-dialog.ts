@@ -11,6 +11,7 @@ import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatNativeDateModule } from '@angular/material/core';
 import { MockDataService, Employee } from '../../services/mock-data';
 
+
 @Component({
   selector: 'app-employee-create-dialog',
   standalone: true,
@@ -182,27 +183,43 @@ export class EmployeeCreateDialog implements OnInit {
   }
 
   save() {
-    if (this.employeeForm.valid) {
-      const val = this.employeeForm.value;
-      const employeeData = {
-        firstName: val.firstName!,
-        lastName: val.lastName!,
-        email: val.email!,
-        position: val.position!,
-        department: val.department!,
-        hireDate: val.hireDate!.toISOString().split('T')[0],
-        status: val.status!,
-        role: val.role!,
-        salary: val.salary!,
-        photoUrl: this.photoPreview() || (this.isEditMode ? (this.data?.photoUrl || '') : `https://picsum.photos/seed/${val.firstName}${val.lastName}/200`)
-      };
+    if (!this.employeeForm.valid) return;
 
-      if (this.isEditMode && this.data) {
-        this.dataService.updateEmployee(this.data.id, employeeData);
-      } else {
-        this.dataService.addEmployee(employeeData);
-      }
-      this.dialogRef.close(true);
+    const val = this.employeeForm.value;
+    const employeeData = {
+      firstName: val.firstName!,
+      lastName: val.lastName!,
+      email: val.email!,
+      position: val.position!,
+      department: val.department!,
+      hireDate: val.hireDate!.toISOString().split('T')[0],
+      status: val.status!,
+      role: val.role!,
+      salary: val.salary!,
+      photoUrl:
+        this.photoPreview() ||
+        (this.isEditMode ? (this.data?.photoUrl || '') : `https://picsum.photos/seed/${val.firstName}${val.lastName}/200`)
+    };
+
+    // Only close dialog after the backend confirms.
+    if (this.isEditMode && this.data) {
+      this.dataService
+        .updateEmployee(this.data.id, employeeData)
+        .then(() => this.dialogRef.close(true))
+        .catch((err) => {
+          // Keep the dialog open and show a basic message.
+          const msg = err?.error?.message || err?.message || 'Failed to update employee';
+          alert(msg);
+        });
+    } else {
+      this.dataService
+        .addEmployee(employeeData as any)
+        .then(() => this.dialogRef.close(true))
+        .catch((err) => {
+          const msg = err?.error?.message || err?.message || 'Failed to create employee';
+          alert(msg);
+        });
     }
   }
+
 }

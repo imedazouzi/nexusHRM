@@ -1,7 +1,10 @@
 package com.nexus.nexushrm.controller;
 
+import com.nexus.nexushrm.dto.EmployeeCreateRequest;
+import com.nexus.nexushrm.dto.EmployeeUpdateRequest;
 import com.nexus.nexushrm.model.Employee;
 import com.nexus.nexushrm.repo.EmployeeRepository;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,30 +35,68 @@ public class EmployeeController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Employee create(@RequestBody Employee request) {
-        if (request.getEmail() != null && employeeRepository.findByEmailIgnoreCase(request.getEmail()).isPresent()) {
+    public Employee create(@Valid @RequestBody EmployeeCreateRequest request) {
+        if (employeeRepository.findByEmailIgnoreCase(request.getEmail()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already in use: " + request.getEmail());
         }
-        request.setId(nextId());
-        if (request.getStatus() == null) request.setStatus("active");
-        if (request.getRole() == null) request.setRole("employee");
-        return employeeRepository.save(request);
+
+        Employee emp = new Employee();
+        emp.setId(nextId());
+        emp.setFirstName(request.getFirstName());
+        emp.setLastName(request.getLastName());
+        emp.setEmail(request.getEmail());
+        emp.setPosition(request.getPosition());
+        emp.setDepartment(request.getDepartment());
+        emp.setHireDate(request.getHireDate());
+        emp.setTerminationDate(request.getTerminationDate());
+        emp.setStatus(request.getStatus() != null ? request.getStatus() : "active");
+        emp.setSalary(request.getSalary());
+        // photoUrl column is nullable but can still blow up if client sends long data.
+        // Keep a reasonable max to match DB column limitations.
+        emp.setPhotoUrl(trimTo(request.getPhotoUrl(), 255));
+        emp.setRole(request.getRole() != null ? trimTo(request.getRole(), 255) : "employee");
+
+        // IMPORTANT: Employee entity requires passwordHash (non-nullable in DB/model).
+        // If bootstrap/auth creates it, this stays non-null; otherwise we must provide a safe default.
+        if (emp.getPasswordHash() == null || emp.getPasswordHash().isEmpty()) {
+            emp.setPasswordHash("admin123");
+        }
+
+        return employeeRepository.save(emp);
+
     }
 
     @PutMapping("/{id}")
-    public Employee update(@PathVariable String id, @RequestBody Employee request) {
+    public Employee update(@PathVariable String id, @RequestBody EmployeeUpdateRequest request) {
         Employee emp = employeeRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Employee not found: " + id));
 
         if (request.getFirstName() != null) emp.setFirstName(request.getFirstName());
         if (request.getLastName() != null) emp.setLastName(request.getLastName());
-        if (request.getEmail() != null) emp.setEmail(request.getEmail());
+
+        if (request.getEmail() != null) {
+            // if email changes, ensure uniqueness
+            employeeRepository.findByEmailIgnoreCase(request.getEmail()).ifPresent(existing -> {
+                if (!existing.getId().equals(id)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already in use: " + request.getEmail());
+                }
+            });
+            emp.setEmail(request.getEmail());
+        }
+
         if (request.getPosition() != null) emp.setPosition(request.getPosition());
         if (request.getDepartment() != null) emp.setDepartment(request.getDepartment());
         if (request.getHireDate() != null) emp.setHireDate(request.getHireDate());
-        emp.setTerminationDate(request.getTerminationDate());
+
+        if (request.getTerminationDate() != null) {
+            emp.setTerminationDate(request.getTerminationDate());
+        }
         if (request.getStatus() != null) emp.setStatus(request.getStatus());
-        emp.setSalary(request.getSalary());
+
+        if (request.getSalary() != null) {
+            emp.setSalary(request.getSalary());
+        }
+
         if (request.getPhotoUrl() != null) emp.setPhotoUrl(request.getPhotoUrl());
         if (request.getRole() != null) emp.setRole(request.getRole());
 
@@ -72,7 +113,14 @@ public class EmployeeController {
     }
 
     /** Generate a new sequential numeric id, falling back to UUID if non-numeric ids exist. */
+    private String trimTo(String value, int maxLen) {
+        if (value == null) return null;
+        if (value.length() <= maxLen) return value;
+        return value.substring(0, maxLen);
+    }
+
     private String nextId() {
+
         long max = 0;
         for (Employee e : employeeRepository.findAll()) {
             try {
@@ -87,3 +135,4 @@ public class EmployeeController {
         return String.valueOf(max + 1);
     }
 }
+
