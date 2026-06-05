@@ -5,10 +5,10 @@ import {
 import {
   DomSanitizer
 } from "./chunk-UUZJYWAU.js";
+import "./chunk-4LKRISZB.js";
 import {
   BidiModule
 } from "./chunk-ZE3DD6MV.js";
-import "./chunk-4LKRISZB.js";
 import {
   HttpClient
 } from "./chunk-PXT5KVAK.js";

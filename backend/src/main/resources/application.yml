@@ -6,7 +6,7 @@ spring:
     url: jdbc:postgresql://localhost:5432/nexushrm
     driverClassName: org.postgresql.Driver
     username: postgres
-    password: Azerty@001;
+    password: admin
   jpa:
     hibernate:
       ddl-auto: update
